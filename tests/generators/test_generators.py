@@ -120,6 +120,75 @@ def test_diffdiff_bounds() -> None:
         DiffDiffGenerator(T=5, dim=3, bounds=np.array([[-2, -2], [-1, -1]])).generate(3)
 
 
+@pytest.mark.parametrize("generator", [LangevinGenerator, DiffDiffGenerator])
+@pytest.mark.parametrize(
+    ("dim", "bounds"),
+    [
+        (1, np.array([-1, 1])),
+        (2, np.array([[-1], [1]])),
+        (2, np.full((2, 1), np.nan)),
+        (2, np.zeros((2, 3))),
+        (3, np.zeros((1, 3))),
+    ],
+)
+def test_invalid_bounds_shape(
+    generator: type[LangevinGenerator | DiffDiffGenerator], dim: int, bounds: np.ndarray
+) -> None:
+    with pytest.raises(ValueError, match="bounds must have shape") as exc:
+        generator(T=5, dim=dim, bounds=bounds)
+
+    assert str((2, dim)) in str(exc.value)
+    assert str(bounds.shape) in str(exc.value)
+
+
+@pytest.mark.parametrize("generator", [LangevinGenerator, DiffDiffGenerator])
+@pytest.mark.parametrize("shape", [(1,), (2, 1), (3,), (3, 2), (1, 2, 2)])
+def test_invalid_bound_force_shape(
+    generator: type[LangevinGenerator | DiffDiffGenerator], shape: tuple[int, ...]
+) -> None:
+    bounds = np.array([[-1, -2], [1, 2]])
+    with pytest.raises(ValueError, match="bounds_extent"):
+        generator(T=5, dim=2, bounds=bounds, bounds_extent=np.ones(shape))
+    with pytest.raises(ValueError, match="bounds_strength"):
+        generator(T=5, dim=2, bounds=bounds, bounds_strength=np.ones(shape))
+
+
+@pytest.mark.parametrize("generator", [LangevinGenerator, DiffDiffGenerator])
+@pytest.mark.parametrize(
+    ("bounds", "extent", "strength"),
+    [
+        (np.array([[-1], [1]]), 0.5, np.array([1.0])),
+        (np.array([[-1, np.nan], [2, 1]]), np.array([0.5, 1.0]), np.array([[1.0, 2.0]])),
+        (np.array([[-1, -2], [1, 2]]), np.array([[1.0, 2.0], [3.0, 4.0]]), np.array(1.0)),
+        (np.full((2, 2), np.nan), 0.5, 1.0),
+    ],
+)
+def test_valid_bound_shapes(
+    generator: type[LangevinGenerator | DiffDiffGenerator],
+    bounds: np.ndarray,
+    extent: float | np.ndarray,
+    strength: float | np.ndarray,
+) -> None:
+    def simulate(ext: float | np.ndarray, stg: float | np.ndarray) -> np.ndarray:
+        gen = generator(
+            T=1,
+            dt=0.1,
+            dim=bounds.shape[1],
+            bounds=bounds,
+            bounds_extent=ext,
+            bounds_strength=stg,
+            seed=117,
+        )
+        return gen.generate(1)[0].r
+
+    positions = simulate(extent, strength)
+    expected = simulate(
+        np.broadcast_to(extent, bounds.shape), np.broadcast_to(strength, bounds.shape)
+    )
+    assert np.isfinite(positions).all()
+    np.testing.assert_array_equal(positions, expected)
+
+
 def test_units() -> None:
     units = Units.parse("km/h")
     trajs = RandomWalkGenerator(T=5, dt=0.5, dim=2, units=units).generate(3)
