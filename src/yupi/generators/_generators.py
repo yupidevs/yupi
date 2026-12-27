@@ -330,10 +330,12 @@ class LangevinGenerator(_LangevinGenerator):
         boundaries and the second row contains the upper boundaries.
         If None is passed, trajectories are simulated in a free space.
         By default None.
-    bounds_extent: np.ndarray | None
-        Decay length of boundary forces, by default None.
-    bounds_strength: np.ndarray | None
-        Boundaries strength, by default None.
+    bounds_extent: float | np.ndarray | None
+        Decay length of boundary forces, by default None. Use a scalar
+        for all axes, (dim,) or (1, dim) for both boundaries per axis,
+        or (2, dim) for separate lower and upper values.
+    bounds_strength: float | np.ndarray | None
+        Boundary strength, with the same shapes as bounds_extent, by default None.
     v0 : Collection[float] | float | None
         Initial velocities, by default None.
         Could be a float, an array of shape (dim,) or an array of shape
@@ -353,8 +355,8 @@ class LangevinGenerator(_LangevinGenerator):
         gamma: float = 1.0,
         sigma: float = 1.0,
         bounds: np.ndarray | None = None,
-        bounds_extent: np.ndarray | None = None,
-        bounds_strength: np.ndarray | None = None,
+        bounds_extent: float | np.ndarray | None = None,
+        bounds_strength: float | np.ndarray | None = None,
         v0: InitialVelocity | None = None,
         r0: InitialPosition | None = None,
         seed: int | None = None,
@@ -363,10 +365,10 @@ class LangevinGenerator(_LangevinGenerator):
             T=T, dim=dim, units=units, dt=dt, gamma=gamma, sigma=sigma, v0=v0, r0=r0, seed=seed
         )
 
-        # Verify if there is any boundary
+        _validate_bounds_shape(dim, bounds, bounds_extent, bounds_strength)
         self.bounds = bounds
-        self.bounds_ext = bounds_extent
-        self.bounds_stg = bounds_strength
+        self.bounds_ext = None if bounds_extent is None else np.asarray(bounds_extent)
+        self.bounds_stg = None if bounds_strength is None else np.asarray(bounds_strength)
 
     def _set_init_cond(self, N: int) -> None:
         super()._set_init_cond(N)
@@ -613,10 +615,12 @@ class DiffDiffGenerator(_DiffDiffGenerator):
         boundaries and the second row contains the upper boundaries.
         If None is passed, trajectories are simulated in a free space.
         By default None.
-    bounds_extent: np.ndarray | None
-        Decay length of boundary forces, by default None.
-    bounds_strength: np.ndarray | None
-        Boundaries strength, by default None.
+    bounds_extent: float | np.ndarray | None
+        Decay length of boundary forces, by default None. Use a scalar
+        for all axes, (dim,) or (1, dim) for both boundaries per axis,
+        or (2, dim) for separate lower and upper values.
+    bounds_strength: float | np.ndarray | None
+        Boundary strength, with the same shapes as bounds_extent, by default None.
     r0 :
         Initial positions, by default None.
     """
@@ -631,8 +635,8 @@ class DiffDiffGenerator(_DiffDiffGenerator):
         sigma: float = 1.0,
         dim_aux: int = 1,
         bounds: np.ndarray | None = None,
-        bounds_extent: np.ndarray | None = None,
-        bounds_strength: np.ndarray | None = None,
+        bounds_extent: float | np.ndarray | None = None,
+        bounds_strength: float | np.ndarray | None = None,
         r0: InitialPosition | None = None,
         seed: int | None = None,
     ):
@@ -648,7 +652,7 @@ class DiffDiffGenerator(_DiffDiffGenerator):
             seed=seed,
         )
 
-        # Verify if there is any boundary
+        _validate_bounds_shape(dim, bounds, bounds_extent, bounds_strength)
         self.bounds = np.full((2, dim), np.nan, dtype=np.float32) if bounds is None else bounds
         self.has_bounds = not np.all(np.isnan(self.bounds))  # Check for all bounds
         self.bounds_extent = bounds_extent
@@ -750,3 +754,25 @@ class DiffDiffGenerator(_DiffDiffGenerator):
 
             # Updating the diffusivities
             self.D = np.sum(self.aux_var**2, axis=0)
+
+
+def _validate_bounds_shape(
+    dim: int,
+    bounds: np.ndarray | None,
+    bounds_extent: float | np.ndarray | None,
+    bounds_strength: float | np.ndarray | None,
+) -> None:
+    if bounds is not None:
+        shape = np.shape(bounds)
+        if shape != (2, dim):
+            raise ValueError(f"bounds must have shape (2, {dim}), got {shape}")
+
+    for name, value in (("bounds_extent", bounds_extent), ("bounds_strength", bounds_strength)):
+        if value is None:
+            continue
+        shape = np.shape(value)
+        if shape not in ((), (dim,), (1, dim), (2, dim)):
+            raise ValueError(
+                f"{name} must be a scalar or have shape ({dim},), (1, {dim}) or (2, {dim}), "
+                f"got {shape}"
+            )
