@@ -158,3 +158,12 @@ def test_missing_data_on_json_ensemble(trajs: list[Trajectory]) -> None:
     Path.unlink(_missing_axes_enemble)
     Path.unlink(_missing_dt_ensemble)
     Path.unlink(_missing_t_ensemble)
+
+
+def test_json_serializer_keeps_non_uniform_time_with_initial_offset(tmp_path: Path) -> None:
+    traj = Trajectory(x=[0, 1, 3, 4], t=[1.0, 2.0, 2.5, 4.0])
+    path = tmp_path / "traj.json"
+
+    JSONSerializer.save(traj, path)
+
+    assert JSONSerializer.load(path).t.tolist() == traj.t.tolist()
