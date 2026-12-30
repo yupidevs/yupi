@@ -248,17 +248,14 @@ def collect(
     for traj in trajs:
         step = _resolve_step(traj, lag, "lag") if is_lag else _resolve_step(traj, at, "at")
 
-        if step == 0:
+        if step >= len(traj.r) or (not is_lag and step < -len(traj.r)):
+            if warnings:
+                logger.warning("Trajectory %s is shorten than %i samples", traj.traj_id, abs(step))
+            continue
+
+        if not is_lag or step == 0:
             current_vec = _apply(func, traj.v if velocity else traj.r)
             data.append(current_vec if is_lag else current_vec[step])
-            continue
-
-        if warnings and step >= len(traj.r):
-            logger.warning("Trajectory %s is shorten than %i samples", traj.traj_id, step)
-            continue
-
-        if not is_lag:  # Is at
-            data.append(traj.r[step])
             continue
 
         lagged_vec = traj.r[step:] - traj.r[:-step]
@@ -268,8 +265,8 @@ def collect(
 
     if concat and is_lag:
         return np.concatenate(data)
-    equal_len = np.all([len(d) == len(data[0]) for d in data])
-    return np.array(data) if equal_len else np.array(data, dtype=object)
+    equal_shape = all(np.shape(d) == np.shape(data[0]) for d in data)
+    return np.array(data) if equal_shape else np.array(data, dtype=object)
 
 
 def _resolve_step(traj: Trajectory, value: int | float | None, name: str) -> int:
