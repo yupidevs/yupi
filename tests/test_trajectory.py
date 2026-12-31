@@ -110,6 +110,14 @@ def test_point_substraction(points: np.ndarray, traj: Trajectory) -> None:
         assert true_point == approx(point, APPROX_REL_TOLERANCE)
 
 
+@pytest.mark.parametrize("other", [10, 1.5, (1, 3)])
+def test_reflected_substraction(points: np.ndarray, traj: Trajectory, other: float | tuple) -> None:
+    new_traj = other - traj
+
+    assert new_traj.r == approx(other - points, APPROX_REL_TOLERANCE)
+    assert traj.r == approx(points, APPROX_REL_TOLERANCE)
+
+
 def test_traj_substraction(points: np.ndarray, traj: Trajectory) -> None:
     other_traj = traj.copy()
     new_traj = traj - other_traj

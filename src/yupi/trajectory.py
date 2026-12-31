@@ -672,7 +672,7 @@ class Trajectory:
         return self + other
 
     def __rsub__(self, other: int | float | tuple | np.ndarray | Trajectory) -> Trajectory:
-        return self - other
+        return -1 * self + other
 
     def __imul__(self, other: int | float) -> Trajectory:
         if isinstance(other, (int, float)):
