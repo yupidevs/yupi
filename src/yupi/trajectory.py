@@ -477,6 +477,7 @@ class Trajectory:
 
     def __getitem__(self, index: int | slice) -> Trajectory | TrajectoryPoint:
         if isinstance(index, int):
+            index = range(len(self))[index]
             r = self.r[index]
             t = self.t[index] if self.__t is not None else self.t_0 + index * self.dt
             v = self.v[index]

@@ -245,6 +245,17 @@ def test_indexing(timed_traj: Trajectory, traj_with_extra: Trajectory) -> None:
         _ = timed_traj["foo"]  # type: ignore[index]
 
 
+@pytest.mark.parametrize("index", [-1, -2, -5])
+def test_negative_indexing_time(points: np.ndarray, index: int) -> None:
+    traj = Trajectory(points=points, dt=0.5, t_0=2.0)
+
+    point = traj[index]
+
+    assert isinstance(point, TrajectoryPoint)
+    assert point.t == approx(traj.t[index], APPROX_REL_TOLERANCE)
+    assert point.r == approx(points[index], APPROX_REL_TOLERANCE)
+
+
 def test_units_conversion() -> None:
     # m/s by default
     traj = Trajectory(x=[1000, 2000, 3000, 4000, 5000], t=[3600, 7200, 10800, 14400, 18000])
