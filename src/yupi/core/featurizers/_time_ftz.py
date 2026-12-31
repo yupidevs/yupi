@@ -27,7 +27,7 @@ class TimeGlobalFeaturizer(GlobalStatsFeaturizer):
     def _values(self, traj: Trajectory) -> np.ndarray:
         time: np.ndarray = traj.t
         if self.from_zero:
-            time -= time[0]
+            time = time - time[0]
         return time
 
 
