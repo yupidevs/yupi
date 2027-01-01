@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
 from tests.core.serializers.utils import compare_trajectories, trajectories
@@ -167,3 +168,34 @@ def test_json_serializer_keeps_non_uniform_time_with_initial_offset(tmp_path: Pa
     JSONSerializer.save(traj, path)
 
     assert JSONSerializer.load(path).t.tolist() == traj.t.tolist()
+
+
+def test_json_serializer_keeps_numpy_extra_and_metadata(tmp_path: Path) -> None:
+    traj = Trajectory(
+        x=[0, 1, 2],
+        t=[1.0, 2.0, 3.5],
+        extra={
+            "signal": np.array([1, 2, 3]),
+            "valid": np.array([np.bool_(True), False, None], dtype=object),
+        },
+        sensor={"gain": np.float32(1.5), "limits": (np.int64(3), 7), "axes": np.eye(2)},
+    )
+    path = tmp_path / "traj.json"
+
+    JSONSerializer.save(traj, path)
+    loaded = JSONSerializer.load(path)
+
+    assert loaded.t.tolist() == traj.t.tolist()
+    assert loaded.extra == {"signal": [1, 2, 3], "valid": [True, False, None]}
+    assert loaded.metadata == {
+        "sensor": {"gain": 1.5, "limits": [3, 7], "axes": [[1.0, 0.0], [0.0, 1.0]]}
+    }
+    assert isinstance(traj.extra["signal"], np.ndarray)
+    assert isinstance(traj.metadata["sensor"]["gain"], np.float32)
+
+
+def test_json_serializer_rejects_unsupported_metadata(tmp_path: Path) -> None:
+    traj = Trajectory(x=[0, 1, 2], sensor=object())
+
+    with pytest.raises(TypeError, match="not JSON serializable"):
+        JSONSerializer.save(traj, tmp_path / "traj.json")

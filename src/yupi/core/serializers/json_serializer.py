@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 import yupi._differentiation as diff
 from yupi.core.serializers.serializer import Serializer
 from yupi.exceptions import LoadTrajectoryError
@@ -184,10 +186,10 @@ class JSONSerializer(Serializer):
             json_dict["t"] = traj.t.tolist()
 
         if traj.extra:
-            json_dict["extra"] = traj.extra
+            json_dict["extra"] = _json_value(traj.extra)
 
         if traj.metadata:
-            json_dict["metadata"] = traj.metadata
+            json_dict["metadata"] = _json_value(traj.metadata)
 
         return json_dict
 
@@ -233,3 +235,14 @@ class JSONSerializer(Serializer):
             diff_est=diff_est,
             **metadata,
         )
+
+
+def _json_value(value: object) -> object:
+    if isinstance(value, (np.ndarray, np.generic)):
+        converted = value.tolist()
+        return _json_value(converted) if value.dtype.hasobject else converted
+    if isinstance(value, dict):
+        return {key: _json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_value(item) for item in value]
+    return value
