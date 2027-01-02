@@ -113,9 +113,8 @@ class CSVSerializer(Serializer):
                 )
 
             if extra_vals:
-                for p, t, extra in zip(traj.r, traj.t, *extra_vals, strict=True):
-                    e_vals = [str(v) for v in extra] if isinstance(extra, tuple) else [str(extra)]
-                    writer.writerow([*p, t, *e_vals])
+                for p, t, *extras in zip(traj.r, traj.t, *extra_vals, strict=True):
+                    writer.writerow([*p, t, *(str(extra) for extra in extras)])
             else:
                 writer.writerows([*p, t] for p, t in zip(traj.r, traj.t, strict=True))
 

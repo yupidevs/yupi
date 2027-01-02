@@ -218,7 +218,7 @@ class JSONSerializer(Serializer):
 
         t = json_traj.get("t")
         dt = json_traj.get("dt")
-        t_0 = json_traj.get("t_0", 0.0)
+        t_0 = json_traj.get("t_0")
 
         extra = json_traj.get("extra")
         metadata = json_traj.get("metadata", {})
