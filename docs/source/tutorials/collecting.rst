@@ -153,10 +153,12 @@ should be set to ``False``.
 The ``warnings`` parameter
 ++++++++++++++++++++++++++
 
-If the given lag is larger than one of the trajectories length, a warning
-message will arise and the position of the trajectory in the ensemble and its
-*id* will be shown. The :py:func:`~stats.collect` function will skip this
-trajectory. To avoid warning messages set the parameter to ``False``.
+If the lag in steps is greater than or equal to a trajectory's sample count,
+:py:func:`~stats.collect` warns with the trajectory's *id* and skips it.
+For time lags, this check is made after converting time to steps. If all trajectories are skipped, an empty array is returned.
+With no transform, concatenated data preserves the coordinate dimension.
+Setting ``warnings=False`` suppresses the messages without changing which
+trajectories are skipped.
 
 .. code-block:: python
 
@@ -227,7 +229,8 @@ The ``func`` parameter
 
 All the examples described above only returns raw data from the trajectories. If
 the data is wanted to be transformed, the ``func`` parameter should be set to
-a function that will be applied to each vector (before concatenation).
+a function that will be applied to each complete position, velocity or
+lagged vector (before concatenation or selection of a sample with ``at``).
 
 This could help if we want to extract for example the delta velocity of the
 trajectories.
@@ -257,9 +260,11 @@ When the data is wanted to be extracted at a certain time (or index), the
 index. If ``at`` is a float, it is taken as the time (in this case the
 index is calculated using the trajectory's dt value).
 
-This paramenter can not be used with ``lag`` parameter at the same time. In
-addition, When the ``at`` parameter is used, the ``concat`` parameter is
-ignored.
+The ``at`` and ``lag`` parameters are mutually exclusive. When ``at`` is set,
+``concat`` is ignored. If ``func`` is provided, it is applied to the whole position or
+velocity vector before the requested sample is selected. A trajectory whose
+index is outside either the original or transformed vector is skipped,
+with a warning unless ``warnings=False``.
 
 .. code-block:: python
 

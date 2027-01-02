@@ -33,13 +33,13 @@ def collect_at_step(
     step : int
         Index of the collected vector of each trajectory.
     warnings : bool
-        If True, warns if the trajectory is shorter than the step, by default
-        True.
+        If True, warns if the step is outside the trajectory or transformed
+        data, by default True.
     velocity : bool
         If True, the velocity of the trajectory is used, by default False.
     func : Callable[[Vector], Vector] | None
-        Function to apply to the collected vector of each trajectory.
-        By default, the identity function.
+        Function to apply to each complete position or velocity vector
+        before selecting the sample. By default, the identity function.
 
     Returns
     -------
@@ -73,13 +73,13 @@ def collect_at_time(
 
         It is calculated using the trajectory's dt.
     warnings : bool
-        If True, warns if the trajectory is shorter than the time, by default
-        True.
+        If True, warns if the requested time resolves to an index outside the
+        trajectory or transformed data, by default True.
     velocity : bool
         If True, the velocity of the trajectory is used, by default False.
     func : Callable[[Vector], Vector] | None
-        Function to apply to the collected vector of each trajectory.
-        By default, the identity function.
+        Function to apply to each complete position or velocity vector
+        before selecting the sample. By default, the identity function.
 
     Returns
     -------
@@ -112,15 +112,16 @@ def collect_step_lagged(
     step : int
         Number of steps to lag.
     warnings : bool
-        If True, warns if the trajectory is shorter than the step, by default
-        True.
+        If True, warns when the lag in steps is greater than or equal to
+        the number of samples in a trajectory. Defaults to True.
     velocity : bool
         If True, the velocity of the trajectory is used, by default False.
     concat : bool
         If True, the data is concatenated, by default True.
     func : Callable[[Vector], Vector] | None
-        Function to apply to the collected vector of each trajectory.
-        By default, the identity function.
+        Function to apply to each resulting vector (after lagging if a
+        nonzero lag is requested) before concatenation. By default, the
+        identity function.
 
     Returns
     -------
@@ -155,15 +156,16 @@ def collect_time_lagged(
     time : float
         Time to lag.
     warnings : bool
-        If True, warns if the trajectory is shorter than the step, by default
-        True.
+        If True, warns when the lag in steps is greater than or equal to
+        the number of samples in a trajectory. Defaults to True.
     velocity : bool
         If True, the velocity of the trajectory is used, by default False.
     concat : bool
         If True, the data is concatenated, by default True.
     func : Callable[[Vector], Vector] | None
-        Function to apply to the collected vector of each trajectory.
-        By default, the identity function.
+        Function to apply to each resulting vector (after lagging if a
+        nonzero lag is requested) before concatenation. By default, the
+        identity function.
 
     Returns
     -------
@@ -207,22 +209,28 @@ def collect(
         If true each trajectory stracted data will be concatenated in
         a single array, by default True.
     warnings : bool, optional
-        If true, warnings will be printed if a trajectory is shorter
-        than the lag, by default True.
+        If true, warnings will be printed if a trajectory is too short
+        for the lag or the requested sample is unavailable before or after
+        transformation, by default True.
     velocity : bool, optional
         If true, the velocity will be returned (calculated using the
         lag if given), by default False.
     func : Callable[[Vector], Vector] | None
-        Function to apply to each resulting vector, by default None.
+        Function to apply to each resulting position, velocity or lagged
+        vector, by default None. With ``at``, it is applied to the complete
+        vector before selecting the sample.
     at : int | float | None
         If int, the index of the collected vector in the trajectory. If
         float, it is taken as time and the index is calculated using
-        the trajectory's dt.
+        the trajectory's dt. A trajectory is skipped if the index is
+        unavailable in the original or transformed data.
 
     Returns
     -------
     np.ndarray
-        Collected data.
+        Collected data. If no trajectories can be collected, the result
+        is empty. Concatenated data without a transform preserves the input
+        coordinate dimension when an input trajectory is available.
 
     Raises
     ------
@@ -248,17 +256,16 @@ def collect(
     for traj in trajs:
         step = _resolve_step(traj, lag, "lag") if is_lag else _resolve_step(traj, at, "at")
 
-        if step == 0:
+        if step >= len(traj.r) or (not is_lag and step < -len(traj.r)):
+            if warnings:
+                logger.warning("Trajectory %s is shorten than %i samples", traj.traj_id, abs(step))
+            continue
+
+        if not is_lag or step == 0:
             current_vec = _apply(func, traj.v if velocity else traj.r)
+            if not is_lag and not _has_sample(current_vec, step, traj, warnings):
+                continue
             data.append(current_vec if is_lag else current_vec[step])
-            continue
-
-        if warnings and step >= len(traj.r):
-            logger.warning("Trajectory %s is shorten than %i samples", traj.traj_id, step)
-            continue
-
-        if not is_lag:  # Is at
-            data.append(traj.r[step])
             continue
 
         lagged_vec = traj.r[step:] - traj.r[:-step]
@@ -267,9 +274,9 @@ def collect(
         data.append(_apply(func, lagged_vec))
 
     if concat and is_lag:
-        return np.concatenate(data)
-    equal_len = np.all([len(d) == len(data[0]) for d in data])
-    return np.array(data) if equal_len else np.array(data, dtype=object)
+        return _concatenate(data, trajs, func)
+    equal_shape = all(np.shape(d) == np.shape(data[0]) for d in data)
+    return np.array(data) if equal_shape else np.array(data, dtype=object)
 
 
 def _resolve_step(traj: Trajectory, value: int | float | None, name: str) -> int:
@@ -281,3 +288,21 @@ def _resolve_step(traj: Trajectory, value: int | float | None, name: str) -> int
 
 def _apply(func: Callable[[Vector], Vector] | None, vec: Vector) -> Vector:
     return vec if func is None else func(vec)
+
+
+def _has_sample(vec: Vector, step: int, traj: Trajectory, warnings: bool) -> bool:
+    if -len(vec) <= step < len(vec):
+        return True
+    if warnings:
+        logger.warning("Transformed trajectory %s has no sample at index %i", traj.traj_id, step)
+    return False
+
+
+def _concatenate(
+    data: list[Vector], trajs: list[Trajectory], func: Callable[[Vector], Vector] | None
+) -> np.ndarray:
+    if data:
+        return np.concatenate(data)
+    if trajs and func is None:
+        return np.asarray(trajs[0].r[:0])
+    return np.empty(0)
